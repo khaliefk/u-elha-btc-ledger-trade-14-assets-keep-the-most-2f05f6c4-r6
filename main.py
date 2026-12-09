@@ -1,30 +1,34 @@
-"""Long-only trend bot for the BTC Ledger replay, sixth version.
+"""BTC Ledger trend bot, version six. Long only, no shorts.
 
-The replay starts the bot with 1 BTC, sends one 15-minute candle per
-line for ETH, SOL and RAY quoted in BTC, and scores the final BTC
-balance multiplied by one minus the worst drawdown of the equity
-curve. Orders are whole percents of total holdings (20 to 100), fill
-at the next candle's open, and pay 0.3% per fill.
+The replay hands the bot 1 BTC, then streams one 15-minute candle
+per line for ETH, SOL and RAY, each quoted in BTC. The score is
+the final BTC balance multiplied by one minus the worst
+peak-to-trough fall of the equity curve, so a deep drawdown
+cancels a gain of the same size. Orders are whole percents of
+total holdings, from 20 to 100. They fill at the next candle's
+open and pay 0.3% per fill.
 
-Three entry paths, all gated by breadth (at least two assets with a
-positive fast/slow spread) and relative strength (the weakest asset
-over 24 candles is never bought):
+Entries come through three paths. Every path is gated by breadth,
+meaning at least two assets show a positive fast/slow spread at
+the same time, and by relative strength, meaning the weakest
+asset over 24 candles is never bought:
 
-- A trend path: the 7-candle average sits at least 0.85% over the
-  28-candle average and rising, 16-candle momentum is positive,
-  the 32-candle return is not negative, the price path is
-  directional (efficiency at least 0.25, tightened in this
-  version), and the close is over a rising 48-candle average.
-- A breakout path: the close beats the 32-candle high by 0.3% with
-  a fast 4-candle return behind it.
-- A coiled path: one asset's 8-candle return reaches 2.2% while
-  every asset's 8-candle return is positive and the leader's 16-
-  and 32-candle returns are positive too. That pattern is a market
-  winding up together rather than one asset spiking alone, and it
-  fires a candle or two before the breakout path can. A coiled
-  position that shows no ignition (no 1% 4-candle return and no
-  1.5% gain) within six candles and whose spread has faded under
-  0.2% is closed again, which keeps a false wind-up cheap.
+- Trend: the 7-candle average sits at least 0.85% over the
+  28-candle average and is still rising, 16-candle momentum is
+  positive, the 32-candle return is not negative, the price path
+  behind the move is directional (efficiency at least 0.25,
+  tightened in this version), and the close trades over a rising
+  48-candle average.
+- Breakout: the close beats the 32-candle high by 0.3% with a
+  fast 4-candle return behind it.
+- Coiled: one asset's 8-candle return reaches 2.2% while every
+  asset's 8-candle return is positive and the leader's 16- and
+  32-candle returns are positive too. That is a market winding up
+  together, not one asset spiking alone, and it fires a candle or
+  two before the breakout path can. A coiled position that shows
+  no ignition within six candles (no 1% 4-candle return, no 1.5%
+  gain) and whose spread has faded under 0.2% is closed again,
+  which keeps a false wind-up cheap.
 
 Position size follows the 24-candle strength ranking (48/38/30% of
 holdings), scaled by volatility and capped at 100% total exposure.
@@ -54,15 +58,19 @@ no trade has filled by step 250 the bot buys 20% of the strongest
 asset so the entry clears the one-trade bar, guarded by a tight
 trailing stop and topped up if a real signal fires.
 
-Balances are tracked with the replay's integer ledger (pBTC units,
-floored value and fee arithmetic), so sizing decisions use the
-same numbers the replay will use. Buys decided while another
-asset's fill is still unseen are shrunk until they clear the
-replay's balance check under a conservative bound on that unseen
-fill.
+Balances follow the replay's integer ledger: pBTC units, floored
+value and fee arithmetic, fills at the next open. Sizing
+decisions therefore use the same numbers the replay will use. A
+buy decided while another asset's fill is still unseen gets
+shrunk until it clears the replay's balance check under a
+conservative bound on that unseen fill, so the replay never
+refuses a buy this bot has already booked.
 
-Standard library only. Reads candle lines on stdin, writes one
-decision line per candle on stdout, exits at end of input.
+Standard library only, no files, no network, no clock. Candle
+lines arrive on stdin; one decision line per candle leaves on
+stdout, flushed; the process exits when input ends. A line that
+fails to parse, repeats an earlier step, or arrives out of order
+gets a hold and leaves every tracker untouched.
 """
 
 import json

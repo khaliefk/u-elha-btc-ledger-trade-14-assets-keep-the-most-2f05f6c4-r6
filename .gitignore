@@ -1,2 +1,3 @@
+# Python bytecode from local grade and backtest runs
 __pycache__/
 *.pyc
